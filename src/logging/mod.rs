@@ -235,8 +235,9 @@ pub fn install(
     )?;
     tracing::subscriber::set_global_default(tracing_subscriber::registry().with(layer))
         .map_err(|_| InitError::AlreadyInstalled)?;
-    std::panic::set_hook(Box::new(|_| {
+    std::panic::set_hook(Box::new(|info| {
         tracing::error!(target: "deskdive::logging", parent: None, "process_panic");
+        eprintln!("PANIC_DETAIL: {} @ {:?}", info, info.location());
     }));
     Ok(guard)
 }
