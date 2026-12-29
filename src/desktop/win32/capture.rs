@@ -19,6 +19,7 @@ pub(crate) fn virtual_adapter(description: &str, device_id: &str) -> bool {
         "basic display",
         "basic render",
         "basicdisplay",
+        "pocketnt",
         "kvm",
         "remote display",
         "virtual display",
@@ -38,6 +39,7 @@ pub(crate) fn virtual_adapter(description: &str, device_id: &str) -> bool {
             "ven_1234&dev_1111",
             "ven_15ad",
             "ven_80ee",
+            "root\\display",
         ]
         .iter()
         .any(|part| id.contains(part))
