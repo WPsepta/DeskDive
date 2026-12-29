@@ -29,13 +29,11 @@ pub(super) fn font_system() -> FontSystem {
         std::sync::OnceLock::new();
     let (locale, db) = FONTS.get_or_init(|| {
         let (locale, mut db) = FontSystem::new().into_locale_and_db();
+        // fontdb's mmap-based loader fails on some Windows ARM64 virtual
+        // display stacks with ERROR_NOT_ENOUGH_MEMORY. Read font bytes
+        // directly when system font discovery returned no faces.
         #[cfg(target_os = "windows")]
         if db.is_empty() {
-            eprintln!(
-                "FONTS_DIAG: empty after load_system_fonts; SYSTEMROOT={:?} USERPROFILE={:?}",
-                std::env::var_os("SYSTEMROOT"),
-                std::env::var_os("USERPROFILE")
-            );
             let root = std::env::var_os("SYSTEMROOT")
                 .map(std::path::PathBuf::from)
                 .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
@@ -51,18 +49,21 @@ pub(super) fn font_system() -> FontSystem {
                         ) {
                             continue;
                         }
-                        match db.load_font_file(&path) {
-                            Ok(()) => ok += 1,
+                        match std::fs::read(&path) {
+                            Ok(bytes) => {
+                                db.load_font_data(bytes);
+                                ok += 1;
+                            }
                             Err(error) => {
                                 if fail < 5 {
-                                    eprintln!("FONTS_DIAG: load {:?} failed: {}", path, error);
+                                    eprintln!("FONTS_DIAG: read {:?} failed: {}", path, error);
                                 }
                                 fail += 1;
                             }
                         }
                     }
                     eprintln!(
-                        "FONTS_DIAG: manual load ok={} fail={} db.len()={}",
+                        "FONTS_DIAG: read-based load ok={} fail={} db.len()={}",
                         ok,
                         fail,
                         db.len()
