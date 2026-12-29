@@ -21,7 +21,7 @@ use windows_sys::{
         },
         Graphics::{
             Dwm::DwmFlush,
-            Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, ClientToScreen, ScreenToClient},
+            Gdi::{AC_SRC_ALPHA, AC_SRC_OVER, BLENDFUNCTION, ClientToScreen, GdiFlush, ScreenToClient},
         },
         System::LibraryLoader::GetModuleHandleW,
         UI::{
@@ -54,6 +54,13 @@ fn backend(error: io::Error) -> OverlayError {
 
 fn flush() -> ResultOf<()> {
     let result = unsafe { DwmFlush() };
+    // DWM_E_COMPOSITIONDISABLED: virtual display stacks without a running
+    // compositor cannot synchronize frames through DWM; GDI presentation
+    // still completes after a GDI flush.
+    if result == -2147023583 {
+        unsafe { GdiFlush() };
+        return Ok(());
+    }
     if result < 0 {
         return Err(OverlayError::Backend(format!("DwmFlush: {result:#x}")));
     }
