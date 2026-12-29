@@ -10,7 +10,26 @@ jobs:
         with:
           targets: aarch64-pc-windows-msvc
       - run: cargo build --release --locked --target aarch64-pc-windows-msvc
+      - name: Stage exe and ARM64 VC runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item "target/aarch64-pc-windows-msvc/release/deskdive.exe" "stage/deskdive.exe"
+          $candidates = @("$env:WINDIR\System32\vcruntime140.dll", "$env:WINDIR\SysARM32\vcruntime140.dll")
+          $candidates += Get-ChildItem "C:\Program Files\Microsoft Visual Studio" -Filter vcruntime140.dll -Recurse -ErrorAction SilentlyContinue | ForEach-Object FullName
+          $found = $null
+          foreach ($c in $candidates) {
+            if (-not (Test-Path -LiteralPath $c)) { continue }
+            $b = [IO.File]::ReadAllBytes($c)
+            $pe = [BitConverter]::ToInt32($b, 0x3C)
+            $machine = [BitConverter]::ToUInt16($b, $pe + 4)
+            Write-Output "candidate $c machine=0x$('{0:X4}' -f $machine) size=$($b.Length)"
+            if ($machine -eq 0xAA64 -and $b.Length -gt 50000) { $found = $c; break }
+          }
+          if (-not $found) { throw "No ARM64 vcruntime140.dll found" }
+          Copy-Item -LiteralPath $found -Destination "stage/vcruntime140.dll" -Force
+          Write-Output "Using $found"
       - uses: actions/upload-artifact@v4
         with:
           name: deskdive-arm64
-          path: target/aarch64-pc-windows-msvc/release/deskdive.exe
+          path: stage/*
