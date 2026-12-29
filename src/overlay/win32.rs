@@ -57,7 +57,7 @@ fn flush() -> ResultOf<()> {
     // DWM_E_COMPOSITIONDISABLED: virtual display stacks without a running
     // compositor cannot synchronize frames through DWM; GDI presentation
     // still completes after a GDI flush.
-    if result == -2147023583 {
+    if result == 0x80263001_u32 as i32 {
         unsafe { GdiFlush() };
         return Ok(());
     }
