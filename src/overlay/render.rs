@@ -29,6 +29,48 @@ pub(super) fn font_system() -> FontSystem {
         std::sync::OnceLock::new();
     let (locale, db) = FONTS.get_or_init(|| {
         let (locale, mut db) = FontSystem::new().into_locale_and_db();
+        #[cfg(target_os = "windows")]
+        if db.is_empty() {
+            eprintln!(
+                "FONTS_DIAG: empty after load_system_fonts; SYSTEMROOT={:?} USERPROFILE={:?}",
+                std::env::var_os("SYSTEMROOT"),
+                std::env::var_os("USERPROFILE")
+            );
+            let root = std::env::var_os("SYSTEMROOT")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(|| std::path::PathBuf::from(r"C:\Windows"));
+            match std::fs::read_dir(root.join("Fonts")) {
+                Ok(entries) => {
+                    let mut ok = 0usize;
+                    let mut fail = 0usize;
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if !matches!(
+                            path.extension().and_then(|e| e.to_str()),
+                            Some("ttf" | "ttc" | "otf" | "otc")
+                        ) {
+                            continue;
+                        }
+                        match db.load_font_file(&path) {
+                            Ok(()) => ok += 1,
+                            Err(error) => {
+                                if fail < 5 {
+                                    eprintln!("FONTS_DIAG: load {:?} failed: {}", path, error);
+                                }
+                                fail += 1;
+                            }
+                        }
+                    }
+                    eprintln!(
+                        "FONTS_DIAG: manual load ok={} fail={} db.len()={}",
+                        ok,
+                        fail,
+                        db.len()
+                    );
+                }
+                Err(error) => eprintln!("FONTS_DIAG: read_dir failed: {}", error),
+            }
+        }
         let families = if cfg!(target_os = "windows") {
             ["Segoe UI", "Arial"]
         } else if cfg!(target_os = "macos") {
